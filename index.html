@@ -1,0 +1,408 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <title>나의 이수 캐릭터 찾아보기</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700&display=swap');
+        
+        :root {
+            --primary-blue: #3b82f6;
+            --primary-dark: #1e40af;
+            --safe-top: env(safe-area-inset-top);
+            --safe-bottom: env(safe-area-inset-bottom);
+        }
+
+        body {
+            font-family: 'Noto Sans KR', sans-serif;
+            background-color: #f8fafc;
+            margin: 0;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            /* dvh를 사용하여 주소창 변화에 유연하게 대응 */
+            height: 100vh;
+            height: 100dvh; 
+            overflow: hidden;
+            touch-action: none;
+            -webkit-font-smoothing: antialiased;
+            /* 상하단 안전 영역 확보 */
+            padding: var(--safe-top) 0 var(--safe-bottom) 0;
+        }
+
+        /* 비율 유지 핵심 로직 보정 */
+        .card-container {
+            /* 가용 높이 계산 (패딩 제외) */
+            --available-height: calc(100dvh - var(--safe-top) - var(--safe-bottom) - 30px);
+            
+            /* 가로 제약과 세로 제약 중 더 작은 쪽에 맞춤 */
+            width: min(95vw, calc(var(--available-height) * (1080 / 1350)));
+            max-width: 480px; 
+            aspect-ratio: 1080 / 1350;
+            
+            position: relative;
+            background: #fff;
+            box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.15);
+            overflow: hidden;
+            border-radius: 24px;
+            
+            /* 하드웨어 가속 및 렌더링 최적화 */
+            transform: translateZ(0);
+            -webkit-transform: translateZ(0);
+        }
+
+        .slides {
+            display: flex;
+            transition: transform 0.6s cubic-bezier(0.23, 1, 0.32, 1);
+            height: 100%;
+            will-change: transform;
+        }
+
+        .slide {
+            min-width: 100%;
+            height: 100%;
+            position: relative;
+            flex-shrink: 0;
+        }
+
+        .slide img {
+            width: 100%;
+            height: 100%;
+            /* fill 대신 cover를 사용하여 이미지 비율 유지 및 왜곡 방지 */
+            object-fit: cover; 
+            pointer-events: none;
+            -webkit-user-drag: none;
+            image-rendering: -webkit-optimize-contrast;
+            display: block;
+        }
+
+        /* 퀴즈 버튼 영역 */
+        .quiz-button {
+            position: absolute;
+            left: 50%; 
+            transform: translateX(-50%); 
+            width: 66%; 
+            height: 10.5%;
+            background: rgba(255, 255, 255, 0);
+            border: 1.5px solid transparent; 
+            border-radius: 14px;
+            cursor: pointer;
+            z-index: 10;
+            transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+            -webkit-tap-highlight-color: transparent;
+        }
+        
+        /* 버튼 위치 */
+        .btn-top { top: 48.5%; }
+        .btn-mid { top: 64.5%; }
+        .btn-btm { top: 80.5%; }
+
+        .quiz-button:active {
+            background: rgba(255, 255, 255, 0.2);
+            transform: translateX(-50%) scale(0.97); 
+        }
+
+        .quiz-button.selected {
+            background: rgba(255, 255, 255, 0.15);
+            border-color: #ffffff; 
+        }
+
+        /* 네비게이션 */
+        .nav-btn {
+            position: absolute;
+            top: 50%;
+            transform: translateY(-50%);
+            background: rgba(255, 255, 255, 0.9);
+            backdrop-filter: blur(12px);
+            -webkit-backdrop-filter: blur(12px);
+            width: 44px;
+            height: 44px;
+            display: flex;
+            justify-content: center; 
+            align-items: center;
+            cursor: pointer; 
+            z-index: 30; 
+            border-radius: 50%;
+            box-shadow: 0 4px 12px rgba(0,0,0,0.1);
+            border: 1px solid rgba(255,255,255,0.3);
+        }
+        .nav-btn:disabled { opacity: 0; pointer-events: none; }
+        .prev-btn { left: 10px; }
+        .next-btn { right: 10px; }
+        
+        .page-indicator {
+            position: absolute;
+            top: 18px;
+            right: 18px;
+            background: rgba(0, 0, 0, 0.55);
+            backdrop-filter: blur(8px);
+            -webkit-backdrop-filter: blur(8px);
+            color: white;
+            padding: 4px 12px;
+            border-radius: 20px;
+            font-size: 11px;
+            font-weight: 700;
+            z-index: 40;
+        }
+
+        .progress-container {
+            position: absolute;
+            top: 0; width: 100%; height: 6px;
+            background: rgba(0,0,0,0.04); z-index: 45;
+        }
+        .progress-bar {
+            height: 100%;
+            background: linear-gradient(90deg, #3b82f6, #60a5fa);
+            width: 0%;
+            transition: width 0.4s ease;
+        }
+
+        .submit-btn {
+            position: absolute;
+            bottom: 8%;
+            left: 50%;
+            transform: translateX(-50%);
+            background: var(--primary-blue);
+            color: white;
+            padding: 16px 40px;
+            border-radius: 50px;
+            font-weight: 700;
+            font-size: 17px;
+            box-shadow: 0 12px 24px rgba(59, 130, 246, 0.35);
+            z-index: 20; border: none; cursor: pointer;
+        }
+
+        .analysis-overlay {
+            position: absolute;
+            inset: 0;
+            background: rgba(255,255,255,0.98);
+            display: none;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            z-index: 100;
+            opacity: 0;
+            transition: opacity 0.4s ease;
+        }
+        .analysis-overlay.visible { display: flex; opacity: 1; }
+        
+        .loader-ring {
+            display: inline-block;
+            position: relative;
+            width: 64px;
+            height: 64px;
+            margin-bottom: 24px;
+        }
+        .loader-ring div {
+            box-sizing: border-box;
+            display: block;
+            position: absolute;
+            width: 50px;
+            height: 50px;
+            margin: 7px;
+            border: 5px solid var(--primary-blue);
+            border-radius: 50%;
+            animation: loader-ring 1.2s cubic-bezier(0.5, 0, 0.5, 1) infinite;
+            border-color: var(--primary-blue) transparent transparent transparent;
+        }
+        .loader-ring div:nth-child(1) { animation-delay: -0.45s; }
+        .loader-ring div:nth-child(2) { animation-delay: -0.3s; }
+        .loader-ring div:nth-child(3) { animation-delay: -0.15s; }
+        
+        @keyframes loader-ring {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+
+        .click-trigger {
+            position: absolute;
+            inset: 0;
+            z-index: 25;
+            cursor: pointer;
+        }
+    </style>
+</head>
+<body>
+
+    <div class="card-container" id="quizContainer">
+        <div class="progress-container">
+            <div class="progress-bar" id="progressBar"></div>
+        </div>
+        
+        <div class="page-indicator" id="pageIndicator">1 / 13</div>
+        
+        <div id="analysisOverlay" class="analysis-overlay">
+            <div class="loader-ring"><div></div><div></div><div></div><div></div></div>
+            <p class="font-bold text-xl text-blue-600">결과를 도출하고 있습니다...</p>
+        </div>
+
+        <div class="slides" id="slideWrapper"></div>
+
+        <button class="nav-btn prev-btn" id="prevBtn" aria-label="이전">
+            <svg width="24" height="24" fill="none" stroke="currentColor" stroke-width="3" viewBox="0 0 24 24"><path d="M15 18l-6-6 6-6"/></svg>
+        </button>
+        <button class="nav-btn next-btn" id="nextBtn" aria-label="다음">
+            <svg width="24" height="24" fill="none" stroke="currentColor" stroke-width="3" viewBox="0 0 24 24"><path d="M9 18l6-6-6-6"/></svg>
+        </button>
+    </div>
+
+    <script>
+        const SLIDE_DATA = [
+            { type: 'intro', src: "https://i.ibb.co/XZ1V1Zj3/1080x1350px-1.jpg" },
+            { type: 'intro', src: "https://i.ibb.co/QvLY3VbW/1080x1350px-2.jpg" },
+            { type: 'question', src: "https://i.ibb.co/4gNthCBG/1080x1350px-3-1.jpg" },
+            { type: 'question', src: "https://i.ibb.co/FL2F6CZ8/1080x1350px-3-2.jpg" },
+            { type: 'question', src: "https://i.ibb.co/9kmrCLPS/1080x1350px-4-3.jpg" },
+            { type: 'question', src: "https://i.ibb.co/MTLBk1x/1080x1350px-5-4.jpg" },
+            { type: 'question', src: "https://i.ibb.co/xS3FH7Cv/1080x1350px-6-5.jpg" },
+            { type: 'analysis_trigger', src: "https://i.ibb.co/fYf8ywBw/1080x1350px-7.jpg" },
+            { type: 'result', id: 'blue', src: "https://i.ibb.co/JwTXxLQG/1080x1350px-10.jpg" },
+            { type: 'result', id: 'green', src: "https://i.ibb.co/21K33Q2b/1080x1350px-9.jpg" },
+            { type: 'result', id: 'orange', src: "https://i.ibb.co/bRBzjp7T/1080x1350px-8.jpg" },
+            { type: 'outro', src: "https://i.ibb.co/G3F68PSX/1080x1350px-11.jpg" },
+            { type: 'final', src: "https://i.ibb.co/HfCkKs1w/1080x1350px.jpg" }
+        ];
+
+        const slideWrapper = document.getElementById('slideWrapper');
+        const prevBtn = document.getElementById('prevBtn');
+        const nextBtn = document.getElementById('nextBtn');
+        const indicator = document.getElementById('pageIndicator');
+        const progressBar = document.getElementById('progressBar');
+        const analysisOverlay = document.getElementById('analysisOverlay');
+
+        let currentIndex = 0;
+        let selectedResultIdx = 8;
+        let isAnalyzing = false;
+        const userChoices = {};
+
+        function initSlides() {
+            SLIDE_DATA.forEach((slide, idx) => {
+                const slideDiv = document.createElement('div');
+                slideDiv.className = 'slide';
+                
+                let content = `<img src="${slide.src}" alt="Slide ${idx + 1}">`;
+                
+                if (slide.type === 'question') {
+                    content += `
+                        <button class="quiz-button btn-top" data-choice="blue" data-index="${idx}"></button>
+                        <button class="quiz-button btn-mid" data-choice="green" data-index="${idx}"></button>
+                        <button class="quiz-button btn-btm" data-choice="orange" data-index="${idx}"></button>
+                    `;
+                } else if (slide.type === 'analysis_trigger') {
+                    content += `<div class="click-trigger" onclick="startAnalysis()"></div>`;
+                } else if (slide.type === 'final') {
+                    content = `
+                        <div class="relative w-full h-full">
+                            <img src="${slide.src}" alt="Final Outro">
+                            <button class="submit-btn" onclick="submitResult()">결과 제출하기</button>
+                        </div>
+                    `;
+                }
+                
+                slideDiv.innerHTML = content;
+                slideWrapper.appendChild(slideDiv);
+            });
+
+            document.querySelectorAll('.quiz-button').forEach(btn => {
+                btn.addEventListener('click', (e) => {
+                    const choice = e.target.dataset.choice;
+                    const idx = parseInt(e.target.dataset.index);
+                    handleChoice(choice, idx, e.target);
+                });
+            });
+        }
+
+        function updateUI() {
+            slideWrapper.style.transform = `translateX(-${currentIndex * 100}%)`;
+            prevBtn.disabled = currentIndex === 0 || isAnalyzing;
+            
+            const currentSlide = SLIDE_DATA[currentIndex];
+            const isLast = currentIndex === SLIDE_DATA.length - 1;
+            
+            nextBtn.disabled = currentSlide.type === 'question' || currentSlide.type === 'analysis_trigger' || isLast || isAnalyzing;
+
+            indicator.innerText = `${currentIndex + 1} / ${SLIDE_DATA.length}`;
+            progressBar.style.width = `${((currentIndex + 1) / SLIDE_DATA.length) * 100}%`;
+        }
+
+        function handleChoice(color, slideIdx, targetBtn) {
+            if (isAnalyzing) return;
+            userChoices[slideIdx] = color;
+            const slideEl = document.querySelectorAll('.slide')[slideIdx];
+            slideEl.querySelectorAll('.quiz-button').forEach(b => b.classList.remove('selected'));
+            targetBtn.classList.add('selected');
+
+            setTimeout(() => {
+                if (currentIndex === slideIdx) {
+                    currentIndex++;
+                    updateUI();
+                }
+            }, 350);
+        }
+
+        function startAnalysis() {
+            if (isAnalyzing) return;
+            isAnalyzing = true;
+            analysisOverlay.classList.add('visible');
+            
+            setTimeout(() => {
+                calculateFinalResult();
+                currentIndex = selectedResultIdx;
+                analysisOverlay.classList.remove('visible');
+                setTimeout(() => {
+                    isAnalyzing = false;
+                    updateUI();
+                }, 400);
+            }, 2000);
+        }
+
+        function calculateFinalResult() {
+            const counts = { blue: 0, green: 0, orange: 0 };
+            Object.values(userChoices).forEach(c => counts[c]++);
+            if (counts.blue >= counts.green && counts.blue >= counts.orange) selectedResultIdx = 8;
+            else if (counts.green >= counts.orange) selectedResultIdx = 9;
+            else selectedResultIdx = 10;
+        }
+
+        function moveNext() {
+            if (isAnalyzing) return;
+            const currentSlide = SLIDE_DATA[currentIndex];
+            if (currentSlide.type === 'analysis_trigger') startAnalysis();
+            else if (currentSlide.type === 'result') currentIndex = 11;
+            else if (currentIndex < SLIDE_DATA.length - 1) currentIndex++;
+            updateUI();
+        }
+
+        function movePrev() {
+            if (isAnalyzing) return;
+            if (currentIndex === 11) currentIndex = selectedResultIdx;
+            else if (currentIndex === selectedResultIdx) currentIndex = 7;
+            else if (currentIndex > 0) currentIndex--;
+            updateUI();
+        }
+
+        function submitResult() {
+            window.open('https://docs.google.com/forms/d/e/1FAIpQLScdeyiOvEl7jr8CaRq9uVFIBE9pVv94bpd85xInSAaadgbLMQ/viewform?usp=header', '_blank');
+        }
+
+        let touchStartX = 0;
+        const container = document.getElementById('quizContainer');
+        container.addEventListener('touchstart', e => { touchStartX = e.changedTouches[0].screenX; }, { passive: true });
+        container.addEventListener('touchend', e => {
+            const diff = touchStartX - e.changedTouches[0].screenX;
+            if (Math.abs(diff) > 50) {
+                if (diff > 0 && !nextBtn.disabled) moveNext();
+                else if (diff < 0 && !prevBtn.disabled) movePrev();
+            }
+        }, { passive: true });
+
+        initSlides();
+        nextBtn.addEventListener('click', moveNext);
+        prevBtn.addEventListener('click', movePrev);
+        updateUI();
+
+    </script>
+</body>
+</html>
